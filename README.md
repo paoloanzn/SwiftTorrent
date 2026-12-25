@@ -8,7 +8,7 @@ A lightweight, native BitTorrent client for macOS.
 
 **Apple silicon · macOS 15 or later**
 
-The first DMG is coming soon. Once it’s available, [download SwiftTorrent.dmg](https://github.com/paoloanzn/SwiftTorrent/releases/latest/download/SwiftTorrent.dmg), open it, and drag **SwiftTorrent** into **Applications**.
+[Download SwiftTorrent.dmg](https://github.com/paoloanzn/SwiftTorrent/releases/latest/download/SwiftTorrent.dmg), open it, and drag **SwiftTorrent** into **Applications**.
 
 <details>
 <summary>Download and open the DMG from Terminal</summary>
