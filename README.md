@@ -24,23 +24,6 @@ open SwiftTorrent.app
 
 This produces an optimized, ad-hoc-signed app for the build Mac. It uses the installed Homebrew libraries, so leave them installed. Rebuild after a libtorrent ABI change. For development, run `swift run`.
 
-## Publish a release
-
-In **Settings → Secrets and variables → Actions**, add these repository secrets:
-
-- `DEVELOPER_ID_P12_BASE64`: export the **Developer ID Application** certificate and private key from Keychain Access as a password-protected `.p12`, then copy its contents with `base64 -i signing.p12 | pbcopy`.
-- `DEVELOPER_ID_P12_PASSWORD`: the export password.
-- `APPLE_ID`, `APPLE_TEAM_ID`, `APPLE_APP_SPECIFIC_PASSWORD`: the Apple Account email, Developer Team ID and an app-specific password for notarization.
-
-Run **Actions → macOS release → Run workflow** to test packaging without credentials or publication. To publish from a tested commit, push a new version tag, for example:
-
-```sh
-git tag v1.1.0
-git push origin v1.1.0
-```
-
-GitHub Actions runs the tests, bundles the libraries, signs the app and disk image, submits the DMG to Apple for notarization, staples the ticket and attaches `SwiftTorrent.dmg` to a new GitHub release.
-
 ## Use
 
 - Press **⌘O** or drop a `.torrent` file onto the window. Press **⌘L** to paste a magnet link. Confirm the destination before starting.
