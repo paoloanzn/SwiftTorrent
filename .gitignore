@@ -1,0 +1,7 @@
+.build/
+.swiftpm/
+SwiftTorrent.app/
+*.p12
+*.p8
+*.dmg
+.DS_Store

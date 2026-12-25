@@ -1,0 +1,93 @@
+name: macOS release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install dependencies and run tests
+        run: |
+          test "$(uname -m)" = arm64
+          brew install libtorrent-rasterbar
+          python3 -m venv "$RUNNER_TEMP/packaging"
+          "$RUNNER_TEMP/packaging/bin/pip" install 'dmgbuild>=1.6,<2'
+          swift test -c release
+      - name: Configure Developer ID for a version tag
+        if: github.event_name == 'push'
+        env:
+          CERTIFICATE: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}
+          PASSWORD: ${{ secrets.DEVELOPER_ID_P12_PASSWORD }}
+        run: |
+          [[ $GITHUB_REF_NAME =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          plutil -replace CFBundleShortVersionString -string "${GITHUB_REF_NAME#v}" Info.plist
+          plutil -replace CFBundleVersion -string "$GITHUB_RUN_NUMBER" Info.plist
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          pass=$(openssl rand -hex 32)
+          security create-keychain -p "$pass" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$pass" "$keychain"
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+          printf '%s' "${CERTIFICATE:?Missing Developer ID certificate}" | base64 -D > "$RUNNER_TEMP/signing.p12"
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pass" "$keychain"
+          identity=$(security find-identity -v -p codesigning "$keychain" | awk '/Developer ID Application:/ {print $2}')
+          [[ $identity =~ ^[A-Fa-f0-9]{40}$ ]]
+          echo "SIGN_IDENTITY=$identity" >> "$GITHUB_ENV"
+      - name: Build standalone app and drag-to-install disk image
+        run: |
+          BUNDLE_LIBS=1 ./build-app.sh
+          "$RUNNER_TEMP/packaging/bin/python" - <<'PY'
+          import dmgbuild
+          dmgbuild.build_dmg('SwiftTorrent.dmg', 'SwiftTorrent', settings={
+              'files': ['SwiftTorrent.app'],
+              'symlinks': {'Applications': '/Applications'},
+              'icon_locations': {'SwiftTorrent.app': (130, 130), 'Applications': (390, 130)},
+              'window_rect': ((200, 200), (520, 285)),
+              'icon_size': 100,
+              'default_view': 'icon-view',
+          })
+          PY
+          hdiutil verify SwiftTorrent.dmg
+      - name: Sign, notarize and staple the DMG
+        if: github.event_name == 'push'
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+          PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          codesign --timestamp --sign "$SIGN_IDENTITY" SwiftTorrent.dmg
+          xcrun notarytool submit SwiftTorrent.dmg --wait --apple-id "$APPLE_ID" --team-id "$TEAM" --password "$PASSWORD"
+          xcrun stapler staple SwiftTorrent.dmg
+          xcrun stapler validate SwiftTorrent.dmg
+          spctl --assess --type open --context context:primary-signature SwiftTorrent.dmg
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: signed-dmg
+          path: SwiftTorrent.dmg
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push'
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-dmg
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" SwiftTorrent.dmg --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
