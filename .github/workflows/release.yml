@@ -15,6 +15,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Select Xcode 26 for Swift Testing exit tests
+        run: |
+          xcode=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          sudo xcode-select --switch "$xcode/Contents/Developer"
+          swift --version
       - name: Install dependencies and run tests
         run: |
           test "$(uname -m)" = arm64
